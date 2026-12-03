@@ -1,4 +1,5 @@
 ﻿using LibraryManagement.Api.Entities;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace LibraryManagement.Api.Endpoints;
 
@@ -16,11 +17,68 @@ public static class CategoriesEndpoints
 			.WithTags("Categories");
 
 		group.MapGet("/", GetAll);
+			//.Produces<List<Category>>(StatusCodes.Status200OK)
+			//.Produces(StatusCodes.Status404NotFound);
+
+		group
+			.MapGet("/{id:int}", GetById)
+			.WithName("GetCategoryById")
+			.ProducesProblem(StatusCodes.Status404NotFound);
+		//.Produces<Category>(StatusCodes.Status200OK)
+		//.Produces(StatusCodes.Status404NotFound);
+		group.MapPost("/", Create)
+			.ProducesProblem(StatusCodes.Status400BadRequest)
+			.ProducesProblem(StatusCodes.Status409Conflict);
 	}
 
-	private static async Task<IResult> GetAll()
+	private static async Task<Ok<List<Category>>> GetAll()
 	{
 		var categories = _categories;
-		return Results.Ok(categories);
+		return TypedResults.Ok(categories);
+	}
+
+	private static async Task<Results<Ok<Category>, ProblemHttpResult>> GetById(int id)
+	{
+		var category = _categories.FirstOrDefault(x => x.Id == id);
+
+		if(category == null)
+		{
+			return TypedResults.Problem(
+				detail: $"Category with id '{id}' does not exist.",
+				statusCode: StatusCodes.Status404NotFound);
+		}
+
+		return TypedResults.Ok(category);
+	}
+
+	private static async Task<Results<CreatedAtRoute<Category>, ProblemHttpResult>> Create(Category category)
+	{
+		if(string.IsNullOrWhiteSpace(category.Name))
+		{
+			return TypedResults.Problem(
+				detail: "Category name cannot be empty.",
+				statusCode: StatusCodes.Status400BadRequest);
+		}
+
+		if(_categories.Any(x => x.Id == category.Id))
+		{
+			return TypedResults.Problem(
+				detail: $"A category with id '{category.Id}' already exist.",
+				statusCode: StatusCodes.Status409Conflict);
+		}
+
+		if(_categories.Any(x => x.Name == category.Name))
+		{
+			return TypedResults.Problem(
+				detail: $"A category with name '{category.Name}' already exist.",
+				statusCode: StatusCodes.Status409Conflict);
+		}
+
+		_categories.Add(category);
+
+		return TypedResults.CreatedAtRoute(
+			category,
+			"GetCategoryById",
+			new {id = category.Id});
 	}
 }
